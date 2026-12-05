@@ -1,29 +1,66 @@
-# Uptime Monitor - checks whether a website is up and how fast it responds
-# Step 1: check a single website
+import time
+from datetime import datetime
 
 import requests
 
-# Settings (UPPERCASE names mean "this value never changes while the program runs")
+# Settings
 TIMEOUT_SECONDS = 5
 SLOW_THRESHOLD_MS = 1000
+CHECK_INTERVAL_SECONDS = 60
 
-url = "https://www.github.com"
+# Websites to check
+WEBSITES = [
+    "https://www.google.com",
+    "https://www.reddit.com/",
+    "https://www.jagex.com/",
+]
 
-# Visit the website. Give up if it takes longer than TIMEOUT_SECONDS.
-response = requests.get(url, timeout=TIMEOUT_SECONDS)
+print("Uptime monitor started. Press Ctrl+C to stop.")
 
-status_code = response.status_code
+try:
+    while True:
+        # Reset the counters at the start of every round
+        up_count = 0
+        slow_count = 0
+        down_count = 0
 
-# elapsed.total_seconds() gives the time in seconds (a float).
-# Convert response time from seconds to milliseconds
-response_ms = round(response.elapsed.total_seconds() * 1000)
+        checked_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        print()
+        print(f"Check at {checked_at}")
+        print("-" * 60)
 
-# Determine website status based on status code and response time
-if 200 <= status_code < 300 and response_ms < SLOW_THRESHOLD_MS:
-    status = "UP"
-elif 200 <= status_code < 300:
-    status = "SLOW"
-else:
-    status = "DOWN"
+        for url in WEBSITES:
+            try:
+                response = requests.get(url, timeout=TIMEOUT_SECONDS)
+            except requests.exceptions.Timeout:
+                down_count += 1
+                print(f"{url:<35} DOWN  (timed out after {TIMEOUT_SECONDS}s)")
+                continue
+            except requests.exceptions.RequestException:
+                down_count += 1
+                print(f"{url:<35} DOWN  (could not connect)")
+                continue
 
-print(f"{url} | {status_code} | {response_ms} ms | {status}")
+            response_time_ms = round(response.elapsed.total_seconds() * 1000)
+
+            if response.status_code >= 400:
+                status = "DOWN"
+                down_count += 1
+            elif response_time_ms > SLOW_THRESHOLD_MS:
+                status = "SLOW"
+                slow_count += 1
+            else:
+                status = "UP"
+                up_count += 1
+
+            print(f"{url:<35} {status:<5} {response.status_code}  {response_time_ms:>5} ms")
+
+        print("-" * 60)
+        print(f"{up_count} UP, {slow_count} SLOW, {down_count} DOWN")
+        print(f"Next check in {CHECK_INTERVAL_SECONDS} seconds...")
+
+        time.sleep(CHECK_INTERVAL_SECONDS)
+
+except KeyboardInterrupt:
+    print()
+    print("Monitor stopped.")
